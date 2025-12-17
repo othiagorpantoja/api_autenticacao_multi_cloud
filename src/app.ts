@@ -1,0 +1,30 @@
+import express from 'express';
+import authRoutes from './auth/routes';
+import secureRoutes from './routes/secure';
+import { errorHandler } from './middleware/error';
+import { requestId } from './middleware/requestId';
+import helmet from 'helmet';
+import cors from 'cors';
+import compression from 'compression';
+import rateLimit from 'express-rate-limit';
+import cookieParser from 'cookie-parser';
+import pinoHttp from 'pino-http';
+import { env } from './config/env';
+import { logger } from './logging/logger';
+
+export const createApp = () => {
+  const app = express();
+  app.use(express.json());
+  app.use(requestId);
+  app.use(pinoHttp({ logger, customProps: req => ({ requestId: (req as any).requestId }) }));
+  app.use(helmet());
+  app.use(compression());
+  app.use(cookieParser(env.COOKIE_SECRET));
+  app.use(cors({ origin: env.CORS_ORIGINS.length ? env.CORS_ORIGINS : true, credentials: true }));
+  app.use(rateLimit({ windowMs: env.RATE_LIMIT_WINDOW_MS, max: env.RATE_LIMIT_MAX }));
+  app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+  app.use('/auth', authRoutes);
+  app.use('/secure', secureRoutes);
+  app.use(errorHandler);
+  return app;
+};
